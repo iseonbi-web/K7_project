@@ -1,5 +1,6 @@
 # 환경 변수 파일 (API 키 보안을 위해 제외)
 .env
+config.env
 
 # OPENDART 다운로드 파일들
 corp_codes.zip
