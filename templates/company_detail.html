@@ -1,0 +1,1087 @@
+{% extends "base.html" %}
+
+{% block title %}{{ company.corp_name }} - 재무제표 시각화{% endblock %}
+
+{% block content %}
+<!-- 회사 정보 헤더 -->
+<div class="bg-light py-4">
+    <div class="container">
+        <div class="row align-items-center">
+            <div class="col-md-8">
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb mb-2">
+                        <li class="breadcrumb-item"><a href="/">홈</a></li>
+                        <li class="breadcrumb-item active">{{ company.corp_name }}</li>
+                    </ol>
+                </nav>
+                <h2 class="mb-2">
+                    <i class="fas fa-building me-2"></i>
+                    {{ company.corp_name }}
+                </h2>
+                <p class="text-muted mb-0">{{ company.corp_eng_name or '-' }}</p>
+            </div>
+            <div class="col-md-4 text-md-end">
+                <span class="badge {{ 'badge-listed' if company.is_listed else 'badge-unlisted' }} fs-6">
+                    {{ '상장회사' if company.is_listed else '비상장회사' }}
+                </span>
+                {% if company.stock_code %}
+                <div class="mt-2">
+                    <small class="text-muted">종목코드: {{ company.stock_code }}</small>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 메인 컨텐츠 -->
+<div class="container py-4">
+    <!-- 회사 기본 정보 (숨김 처리) -->
+    <div class="row mb-4" id="companyBasicInfo" style="display: none;">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>
+                        기본 정보
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <strong>회사코드:</strong><br>
+                            <code>{{ company.corp_code }}</code>
+                        </div>
+                        <div class="col-md-3">
+                            <strong>종목코드:</strong><br>
+                            {{ company.stock_code or '-' }}
+                        </div>
+                        <div class="col-md-3">
+                            <strong>상장구분:</strong><br>
+                            {{ '상장회사' if company.is_listed else '비상장회사' }}
+                        </div>
+                        <div class="col-md-3">
+                            <strong>최종수정일:</strong><br>
+                            {{ company.modify_date or '-' }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 재무제표 분석 도구 -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-chart-line me-2"></i>
+                        재무제표 분석
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <!-- 분석 옵션 -->
+                    <div class="row align-items-end mb-3">
+                        <div class="col-md-3">
+                            <label for="analysisYear" class="form-label">분석 연도</label>
+                            <select class="form-select" id="analysisYear">
+                                <!-- 연도 옵션들이 JavaScript로 채워집니다 -->
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="reportType" class="form-label">사업보고서</label>
+                            <select class="form-select" id="reportType">
+                                <option value="11011">사업보고서</option>
+                                <option value="11012">반기보고서</option>
+                                <option value="11013">1분기보고서</option>
+                                <option value="11014">3분기보고서</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 d-flex gap-2">
+                            <button class="btn btn-primary btn-analysis" id="loadComprehensiveBtn">
+                                <i class="fas fa-chart-pie me-2"></i>
+                                종합 분석
+                            </button>
+                            <button class="btn btn-info btn-analysis" id="loadGeminiAnalysisBtn" title="Gemini AI를 활용한 재무제표 분석 및 기업대출심사 점검사항">
+                                <i class="fas fa-robot me-2"></i>
+                                AI 분석
+                            </button>
+                            <button class="btn btn-success btn-analysis" id="loadDashboardBtn">
+                                <i class="fas fa-tachometer-alt me-2"></i>
+                                다년도 분석
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 오류 메시지 -->
+    <div id="errorMessage" class="alert alert-danger" style="display: none;">
+        <i class="fas fa-exclamation-triangle me-2"></i>
+        <span id="errorText"></span>
+    </div>
+    
+    <!-- 로딩 메시지 -->
+    <div id="loadingMessage" class="text-center" style="display: none;">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">분석 중입니다...</p>
+    </div>
+    
+    <!-- 종합 분석 결과 -->
+    <div id="comprehensiveAnalysis" style="display: none;">
+        <!-- AI 분석 결과 (트리맵 위에 표시) - 기본적으로 숨김 -->
+        <div id="geminiAnalysisSection" class="mb-4" style="display: none;">
+            <div class="chart-container">
+                <h4 class="text-primary mb-4">
+                    <i class="fas fa-robot me-2"></i>AI 재무제표 분석 결과
+                </h4>
+                
+                <!-- 재무상태 분석 -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <div class="card border-primary">
+                            <div class="card-header bg-primary text-white">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-chart-line me-2"></i>재무상태 종합 분석
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div id="geminiAnalysis" class="analysis-content">
+                                    <!-- AI 분석 결과가 여기에 표시됩니다 -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 투자 조언 & 대출심사 -->
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card border-success h-100">
+                            <div class="card-header bg-success text-white">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-lightbulb me-2"></i>투자 조언
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div id="geminiAdvice" class="analysis-content">
+                                    <!-- AI 투자 조언이 여기에 표시됩니다 -->
+                                </div>
+                                <!-- 투자 조언 결론 -->
+                                <div class="mt-3 p-3 bg-success bg-opacity-10 border-start border-success border-4 rounded">
+                                    <h6 class="text-success fw-bold mb-2">
+                                        <i class="fas fa-check-circle me-2"></i>투자 조언 결론
+                                    </h6>
+                                    <div id="investmentConclusion" class="text-dark">
+                                        <!-- 투자 조언 결론이 여기에 표시됩니다 -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card border-warning h-100">
+                            <div class="card-header bg-warning text-dark">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-clipboard-check me-2"></i>기업대출심사 점검사항
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div id="geminiLoanReview" class="analysis-content">
+                                    <!-- AI 기업대출심사 점검사항이 여기에 표시됩니다 -->
+                                </div>
+                                <!-- 기업대출심사 결론 -->
+                                <div class="mt-3 p-3 bg-warning bg-opacity-10 border-start border-warning border-4 rounded">
+                                    <h6 class="text-warning fw-bold mb-2">
+                                        <i class="fas fa-clipboard-check me-2"></i>대출심사 결론
+                                    </h6>
+                                    <div id="loanReviewConclusion" class="text-dark">
+                                        <!-- 기업대출심사 결론이 여기에 표시됩니다 -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 트리맵 차트 -->
+        <div class="chart-container">
+            <h4><i class="fas fa-sitemap me-2"></i>재무상태표 구조</h4>
+            <div id="treemapChart" style="height: 600px; border: 2px solid #0066FF; background-color: #f8f9fa;"></div>
+        </div>
+        
+        <!-- 재무비율 -->
+        <div class="chart-container">
+            <h4><i class="fas fa-calculator me-2"></i>주요 재무비율</h4>
+            <div id="financialRatios" class="row">
+                <!-- 재무비율이 여기에 표시됩니다 -->
+            </div>
+        </div>
+        
+        <!-- 당기/전기 비교 차트 -->
+        <div class="row">
+            <div class="col-md-6">
+                <div class="chart-container">
+                    <div id="balanceSheetComparison" style="height: 400px;"></div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-body">
+                        <div id="incomeStatementComparison" style="height: 400px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 수익성 분석 (스파이더 차트) -->
+        <div class="chart-container">
+            <h4><i class="fas fa-spider me-2"></i>수익성 분석</h4>
+            <div id="profitabilitySpider" style="height: 600px;"></div>
+        </div>
+        
+        <!-- 요약 테이블 -->
+        <div class="chart-container">
+            <h4><i class="fas fa-table me-2"></i>주요 재무지표 요약</h4>
+            <div id="summaryTable">
+                <!-- 요약 테이블이 여기에 표시됩니다 -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- 다년도 시계열 분석 -->
+    <div id="dashboardSection" style="display: none;">
+        <div class="chart-container">
+            <h4><i class="fas fa-chart-line me-2"></i>다년도 시계열 분석 (최근 5년)</h4>
+            <div id="multiYearDashboard" style="height: 1000px;"></div>
+        </div>
+    </div>
+    
+    <!-- 차트 영역 -->
+    <div id="chartSection" style="display: none;">
+        <div class="chart-container">
+            <div id="financialChart" style="height: 500px;"></div>
+        </div>
+    </div>
+    
+    <!-- 로딩 표시 -->
+    <div id="chartLoading" class="loading" style="display: none;">
+        <div class="spinner-border text-primary" role="status"></div>
+        <p class="mt-3">재무제표 데이터를 불러오는 중...</p>
+    </div>
+    
+    <!-- 오류 메시지 -->
+    <div id="errorMessage" style="display: none;">
+        <div class="alert alert-danger">
+            <i class="fas fa-exclamation-triangle me-2"></i>
+            <span id="errorText"></span>
+        </div>
+    </div>
+    
+    <!-- 재무제표 상세 데이터 -->
+    <div id="detailDataSection" style="display: none;">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-table me-2"></i>
+                    상세 데이터
+                </h5>
+            </div>
+            <div class="card-body">
+                <div id="detailDataContent">
+                    <!-- 상세 데이터가 여기에 표시됩니다 -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const corpCode = '{{ company.corp_code }}';
+    const corpName = '{{ company.corp_name }}';
+    
+    // 숫자 포맷팅 함수들
+    function formatCurrency(amount) {
+        if (amount === 0) return "0원";
+        
+        const absAmount = Math.abs(amount);
+        const sign = amount < 0 ? "-" : "";
+        
+        // 조원 단위
+        if (absAmount >= 1000000000000) {
+            const value = absAmount / 1000000000000;
+            return `${sign}${value.toFixed(1)}조원`;
+        }
+        // 억원 단위
+        else if (absAmount >= 100000000) {
+            const value = absAmount / 100000000;
+            return `${sign}${value.toFixed(1)}억원`;
+        }
+        // 만원 단위
+        else if (absAmount >= 10000) {
+            const value = absAmount / 10000;
+            return `${sign}${value.toFixed(1)}만원`;
+        }
+        // 원 단위
+        else {
+            return `${sign}${absAmount.toLocaleString()}원`;
+        }
+    }
+    
+    function formatPercentage(value) {
+        return `${value.toFixed(1)}%`;
+    }
+    
+    // 연도 옵션 초기화
+    function initializeYearOptions() {
+        const currentYear = new Date().getFullYear();
+        const startYear = 2015; // OPENDART API는 2015년부터 데이터 제공
+        
+        const analysisYearSelect = document.getElementById('analysisYear');
+        
+        // 연도 옵션 생성
+        for (let year = currentYear - 1; year >= startYear; year--) {
+            const option = new Option(year + '년', year);
+            analysisYearSelect.add(option);
+        }
+        
+        // 기본값 설정 (최근년도 - 1)
+        analysisYearSelect.value = currentYear - 1;
+        
+        // 분석연도 변경 시 종합분석 자동 새로고침
+        analysisYearSelect.addEventListener('change', function() {
+            if (document.getElementById('comprehensiveAnalysis').style.display !== 'none') {
+                loadComprehensiveAnalysis();
+            }
+        });
+    }
+    
+    // 차트 로드 함수 (더 이상 사용되지 않음)
+    function loadChart() {
+        console.log('loadChart function is deprecated');
+        return;
+        
+        if (parseInt(startYear) > parseInt(endYear)) {
+            showError('시작 연도는 종료 연도보다 클 수 없습니다.');
+            return;
+        }
+        
+        // UI 상태 변경
+        showLoading();
+        hideError();
+        hideChart();
+        
+        const url = `/api/financial_chart/${corpCode}?start_year=${startYear}&end_year=${endYear}&chart_type=${chartType}`;
+        
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                hideLoading();
+                
+                if (data.error) {
+                    showError(data.error);
+                    return;
+                }
+                
+                // 차트 표시
+                displayChart(data);
+                showChart();
+                
+            })
+            .catch(error => {
+                hideLoading();
+                showError('차트 생성 중 오류가 발생했습니다: ' + error.message);
+            });
+    }
+    
+    // 차트 표시
+    function displayChart(data) {
+        const chartData = JSON.parse(data.chart);
+        
+        // 제목 업데이트
+        chartData.layout.title = `${corpName} - ${data.data.account_name} 추이`;
+        
+        Plotly.newPlot('financialChart', chartData.data, chartData.layout, {
+            responsive: true,
+            displayModeBar: true,
+            displaylogo: false,
+            modeBarButtonsToRemove: ['pan2d', 'lasso2d', 'select2d']
+        });
+        
+        // 상세 데이터 표시
+        displayDetailData(data.data);
+    }
+    
+    // 상세 데이터 표시
+    function displayDetailData(data) {
+        if (data.years.length === 0) {
+            document.getElementById('detailDataContent').innerHTML = 
+                '<p class="text-muted">표시할 데이터가 없습니다.</p>';
+            return;
+        }
+        
+        let tableHtml = `
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>연도</th>
+                            <th class="text-end">${data.account_name} (원)</th>
+                            <th class="text-end">전년 대비 증감률</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        `;
+        
+        for (let i = 0; i < data.years.length; i++) {
+            const year = data.years[i];
+            const value = data.values[i];
+            const prevValue = i > 0 ? data.values[i-1] : null;
+            
+            let changeRate = '';
+            if (prevValue && prevValue !== 0) {
+                const rate = ((value - prevValue) / prevValue * 100);
+                const rateClass = rate >= 0 ? 'text-success' : 'text-danger';
+                const rateIcon = rate >= 0 ? '▲' : '▼';
+                changeRate = `<span class="${rateClass}">${rateIcon} ${Math.abs(rate).toFixed(1)}%</span>`;
+            } else {
+                changeRate = '-';
+            }
+            
+            tableHtml += `
+                <tr>
+                    <td><strong>${year}년</strong></td>
+                    <td class="text-end">${formatCurrency(value)}</td>
+                    <td class="text-end">${changeRate}</td>
+                </tr>
+            `;
+        }
+        
+        tableHtml += '</tbody></table></div>';
+        
+        document.getElementById('detailDataContent').innerHTML = tableHtml;
+        document.getElementById('detailDataSection').style.display = 'block';
+    }
+    
+    // UI 상태 관리 함수들
+    function showLoading() {
+        document.getElementById('loadingMessage').style.display = 'block';
+    }
+    
+    function hideLoading() {
+        document.getElementById('loadingMessage').style.display = 'none';
+    }
+    
+    function showChart() {
+        document.getElementById('chartSection').style.display = 'block';
+    }
+    
+    function hideChart() {
+        document.getElementById('chartSection').style.display = 'none';
+        document.getElementById('detailDataSection').style.display = 'none';
+    }
+    
+    function showError(message) {
+        document.getElementById('errorText').textContent = message;
+        document.getElementById('errorMessage').style.display = 'block';
+    }
+    
+    function hideError() {
+        document.getElementById('errorMessage').style.display = 'none';
+    }
+    
+    // 모든 섹션 숨기기
+    function hideAllSections() {
+        document.getElementById('comprehensiveAnalysis').style.display = 'none';
+        document.getElementById('dashboardSection').style.display = 'none';
+        document.getElementById('chartSection').style.display = 'none';
+    }
+    
+    // 특정 섹션 보여주기
+    function showSection(sectionId) {
+        document.getElementById(sectionId).style.display = 'block';
+    }
+    
+    // 종합 분석 로드 함수
+    function loadComprehensiveAnalysis() {
+        const year = document.getElementById('analysisYear').value;
+        const reportType = document.getElementById('reportType').value;
+        
+        showLoading();
+        hideError();
+        hideAllSections();
+        
+        const url = `/api/comprehensive_analysis/${corpCode}?year=${year}&report_code=${reportType}`;
+        
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                hideLoading();
+                
+                if (data.error) {
+                    showError(data.error);
+                    return;
+                }
+                
+                displayComprehensiveAnalysis(data, year);
+                showSection('comprehensiveAnalysis');
+                
+                // AI 분석 섹션은 기본적으로 숨김 (AI 분석 버튼을 눌렀을 때만 표시)
+                document.getElementById('geminiAnalysisSection').style.display = 'none';
+                
+            })
+            .catch(error => {
+                hideLoading();
+                showError('종합 분석 중 오류가 발생했습니다: ' + error.message);
+            });
+    }
+    
+    // Gemini AI 분석 로드 함수
+    function loadGeminiAnalysis() {
+        const year = document.getElementById('analysisYear').value;
+        const reportType = document.getElementById('reportType').value;
+        
+        showLoading();
+        hideError();
+        
+        const url = `/api/gemini_analysis/${corpCode}?year=${year}&report_code=${reportType}`;
+        
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                hideLoading();
+                
+                if (data.error) {
+                    showError(data.error);
+                    return;
+                }
+                
+                displayGeminiAnalysis(data);
+                
+                // AI 분석 섹션은 이미 표시되어 있음 (버튼 클릭 시 표시됨)
+                
+            })
+            .catch(error => {
+                hideLoading();
+                showError('AI 분석 중 오류가 발생했습니다: ' + error.message);
+            });
+    }
+    
+    // Gemini AI 분석 결과 표시 함수
+    function displayGeminiAnalysis(data) {
+        const analysis = data.analysis;
+        const advice = data.advice;
+        
+        // 재무상태 분석 표시
+        if (analysis.success) {
+            document.getElementById('geminiAnalysis').innerHTML = `
+                <div class="analysis-text">
+                    ${analysis.analysis.replace(/\n/g, '<br>')}
+                </div>
+            `;
+        } else {
+            document.getElementById('geminiAnalysis').innerHTML = `
+                <div class="text-danger">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    분석 중 오류가 발생했습니다: ${analysis.error}
+                </div>
+            `;
+        }
+        
+        // 투자 조언 표시
+        if (advice.success) {
+            const investmentAdvice = advice.investment_advice || advice.advice;
+            const loanReview = advice.loan_review || '';
+            
+            // 투자 조언 표시
+            document.getElementById('geminiAdvice').innerHTML = `
+                <div class="analysis-text">
+                    ${investmentAdvice.replace(/\n/g, '<br>')}
+                </div>
+            `;
+            
+            // 투자 조언 결론 추출 및 표시
+            const investmentConclusion = extractConclusion(investmentAdvice, '투자 결론');
+            document.getElementById('investmentConclusion').innerHTML = `
+                <div class="conclusion-text">
+                    ${investmentConclusion}
+                </div>
+            `;
+            
+            // 기업대출심사 점검사항 표시
+            if (loanReview) {
+                document.getElementById('geminiLoanReview').innerHTML = `
+                    <div class="analysis-text">
+                        ${loanReview.replace(/\n/g, '<br>')}
+                    </div>
+                `;
+                
+                // 기업대출심사 결론 추출 및 표시
+                const loanReviewConclusion = extractConclusion(loanReview, '대출심사 결론');
+                document.getElementById('loanReviewConclusion').innerHTML = `
+                    <div class="conclusion-text">
+                        ${loanReviewConclusion}
+                    </div>
+                `;
+            } else {
+                // 기존 advice에서 기업대출심사 관련 내용 추출
+                const fullAdvice = advice.advice || '';
+                const loanReviewSection = extractLoanReviewSection(fullAdvice);
+                
+                if (loanReviewSection) {
+                    document.getElementById('geminiLoanReview').innerHTML = `
+                        <div class="analysis-text">
+                            ${loanReviewSection.replace(/\n/g, '<br>')}
+                        </div>
+                    `;
+                    
+                    // 기업대출심사 결론 추출 및 표시
+                    const loanReviewConclusion = extractConclusion(loanReviewSection, '대출심사 결론') || 
+                                               extractConclusion(fullAdvice, '기업대출심사') ||
+                                               '기업대출심사 점검사항에 대한 결론을 제공할 수 없습니다.';
+                    
+                    document.getElementById('loanReviewConclusion').innerHTML = `
+                        <div class="conclusion-text">
+                            ${loanReviewConclusion}
+                        </div>
+                    `;
+                }
+            }
+        } else {
+            document.getElementById('geminiAdvice').innerHTML = `
+                <div class="text-danger">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    조언 생성 중 오류가 발생했습니다: ${advice.error}
+                </div>
+            `;
+        }
+    }
+    
+    // 결론 추출 함수
+    function extractConclusion(text, keyword) {
+        const lines = text.split('\n');
+        let conclusion = '';
+        let found = false;
+        
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (line.includes(keyword) || line.includes('결론')) {
+                found = true;
+                conclusion = line;
+                // 다음 2-3줄도 포함
+                for (let j = i + 1; j < Math.min(i + 4, lines.length); j++) {
+                    if (lines[j].trim()) {
+                        conclusion += '<br>' + lines[j].trim();
+                    }
+                }
+                break;
+            }
+        }
+        
+        return conclusion || `${keyword}에 대한 결론을 찾을 수 없습니다.`;
+    }
+    
+    // 기업대출심사 섹션 추출 함수
+    function extractLoanReviewSection(text) {
+        const lines = text.split('\n');
+        let loanReview = '';
+        let found = false;
+        
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (line.includes('기업대출심사') || line.includes('대출심사') || line.includes('대출 적격성')) {
+                found = true;
+                loanReview += line + '\n';
+                // 다음 내용들도 포함
+                for (let j = i + 1; j < lines.length; j++) {
+                    if (lines[j].trim() && !lines[j].includes('**')) {
+                        loanReview += lines[j].trim() + '\n';
+                    } else if (lines[j].includes('**') && lines[j].includes('**')) {
+                        // 새로운 섹션 시작 시 중단
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+        
+        return loanReview || '기업대출심사 점검사항을 찾을 수 없습니다.';
+    }
+    
+    // 다년도 대시보드 로드 함수 (시계열 분석)
+    function loadDashboard() {
+        const currentYear = new Date().getFullYear();
+        const startYear = currentYear - 5; // 5년 전부터
+        const endYear = currentYear - 1;   // 작년까지
+        
+        showLoading();
+        hideError();
+        hideAllSections();
+        
+        const url = `/api/multi_year_dashboard/${corpCode}?start_year=${startYear}&end_year=${endYear}`;
+        
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                hideLoading();
+                
+                if (data.error) {
+                    showError(data.error);
+                    return;
+                }
+                
+                displayDashboard(data);
+                showSection('dashboardSection');
+                
+            })
+            .catch(error => {
+                hideLoading();
+                showError('다년도 시계열 분석 중 오류가 발생했습니다: ' + error.message);
+            });
+    }
+    
+    // 종합 분석 결과 표시
+    function displayComprehensiveAnalysis(data, year) {
+        console.log('종합분석 데이터:', data);
+        console.log('트리맵 데이터 존재:', !!data.charts.treemap);
+        
+        // 트리맵 차트
+        console.log('차트 데이터 전체:', data.charts);
+        if (data.charts && data.charts.treemap) {
+            console.log('트리맵 렌더링 시작...');
+            console.log('트리맵 원본 데이터 길이:', data.charts.treemap.length);
+            
+            try {
+                const treemapData = JSON.parse(data.charts.treemap);
+                console.log('파싱된 트리맵 데이터:', treemapData);
+                console.log('트리맵 데이터 구조:', Object.keys(treemapData));
+                
+                // DOM 요소 확인
+                const treemapElement = document.getElementById('treemapChart');
+                console.log('트리맵 DOM 요소:', treemapElement);
+                
+                if (!treemapElement) {
+                    console.error('❌ treemapChart DOM 요소를 찾을 수 없습니다');
+                    return;
+                }
+                
+                // Plotly 렌더링
+                Plotly.newPlot('treemapChart', treemapData.data, treemapData.layout, {
+                    responsive: true,
+                    displayModeBar: true,
+                    displaylogo: false
+                }).then(() => {
+                    console.log('✅ 트리맵 렌더링 완료');
+                }).catch((plotlyError) => {
+                    console.error('❌ Plotly 렌더링 오류:', plotlyError);
+                });
+                
+            } catch (error) {
+                console.error('❌ 트리맵 JSON 파싱 오류:', error);
+                console.error('원본 데이터 샘플:', data.charts.treemap.substring(0, 200));
+            }
+        } else {
+            console.log('❌ 트리맵 데이터가 없습니다');
+            console.log('사용 가능한 차트:', Object.keys(data.charts || {}));
+        }
+        
+        // 재무비율 표시
+        displayFinancialRatios(data.ratios);
+        
+        // 비교 차트들
+        if (data.charts.balance_sheet_comparison) {
+            const bsData = JSON.parse(data.charts.balance_sheet_comparison);
+            Plotly.newPlot('balanceSheetComparison', bsData.data, bsData.layout, {
+                responsive: true,
+                displayModeBar: true,
+                displaylogo: false
+            });
+        }
+        
+        if (data.charts.income_statement_comparison) {
+            const isData = JSON.parse(data.charts.income_statement_comparison);
+            Plotly.newPlot('incomeStatementComparison', isData.data, isData.layout, {
+                responsive: true,
+                displayModeBar: true,
+                displaylogo: false
+            });
+        }
+        
+        // 수익성 스파이더 차트 로드
+        loadProfitabilitySpider(year);
+        
+        // 요약 테이블
+        displaySummaryTable(data.summary);
+    }
+    
+    // 수익성 스파이더 차트 로드
+    async function loadProfitabilitySpider(year) {
+        try {
+            const reportType = document.getElementById('reportType').value;
+            const response = await fetch(`/api/profitability_spider/{{ company.corp_code }}?year=${year}&report_code=${reportType}`);
+            const data = await response.json();
+            
+            if (data.error) {
+                document.getElementById('profitabilitySpider').innerHTML = 
+                    `<div class="alert alert-warning"><i class="fas fa-exclamation-triangle me-2"></i>${data.error}</div>`;
+                return;
+            }
+            
+            if (data.spider_chart) {
+                const spiderData = JSON.parse(data.spider_chart);
+                Plotly.newPlot('profitabilitySpider', spiderData.data, spiderData.layout, {
+                    responsive: true,
+                    displayModeBar: true,
+                    displaylogo: false
+                });
+            }
+            
+        } catch (error) {
+            console.error('수익성 스파이더 차트 로드 오류:', error);
+            document.getElementById('profitabilitySpider').innerHTML = 
+                '<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i>수익성 분석 차트를 로드할 수 없습니다.</div>';
+        }
+    }
+    
+    // 재무비율 표시
+    function displayFinancialRatios(ratios) {
+        let html = '';
+        
+        for (const [name, data] of Object.entries(ratios)) {
+            const colorClass = getColorClass(data.interpretation);
+            const definition = data.definition || {};
+            
+            html += `
+                <div class="col-12 mb-4">
+                    <div class="card ${colorClass} h-100">
+                        <div class="card-header">
+                            <h5 class="card-title mb-0">
+                                <i class="fas fa-calculator me-2"></i>
+                                ${definition.name || name}
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-3 text-center">
+                                    <h2 class="text-primary mb-1">${data.value.toFixed(2)}${data.unit}</h2>
+                                    <div class="ratio-interpretation ${getInterpretationClass(data.interpretation)}">
+                                        ${data.interpretation}
+                                    </div>
+                                </div>
+                                <div class="col-md-9">
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <h6><i class="fas fa-info-circle me-1"></i>정의</h6>
+                                            <p class="text-muted small mb-2">${definition.description || '재무비율 지표'}</p>
+                                            
+                                            <h6><i class="fas fa-calculator me-1"></i>계산식</h6>
+                                            <code class="small">${definition.formula || '계산식 정보 없음'}</code>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <h6><i class="fas fa-chart-line me-1"></i>해석기준</h6>
+                                            ${formatInterpretationCriteria(definition.interpretation_criteria || {})}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        document.getElementById('financialRatios').innerHTML = html;
+    }
+    
+    // 해석기준 포맷팅
+    function formatInterpretationCriteria(criteria) {
+        let html = '<div class="small">';
+        
+        for (const [level, description] of Object.entries(criteria)) {
+            const badgeClass = level === '우수' ? 'bg-success' : 
+                              level === '양호' ? 'bg-info' : 
+                              level === '보통' ? 'bg-warning' : 'bg-danger';
+            
+            html += `
+                <div class="mb-1">
+                    <span class="badge ${badgeClass} me-2">${level}</span>
+                    <span class="text-muted">${description}</span>
+                </div>
+            `;
+        }
+        
+        html += '</div>';
+        return html;
+    }
+    
+    // 해석에 따른 클래스 반환
+    function getInterpretationClass(interpretation) {
+        if (interpretation.includes('우수')) return 'ratio-good';
+        if (interpretation.includes('양호')) return 'ratio-good';
+        if (interpretation.includes('보통')) return 'ratio-warning';
+        return 'ratio-danger';
+    }
+    
+    // 해석에 따른 색상 클래스 반환
+    function getColorClass(interpretation) {
+        if (interpretation.includes('우수')) return 'border-success';
+        if (interpretation.includes('양호')) return 'border-info';
+        if (interpretation.includes('보통')) return 'border-warning';
+        return 'border-danger';
+    }
+    
+    // 요약 테이블 표시
+    function displaySummaryTable(summary) {
+        let html = '<div class="row">';
+        
+        // 재무상태표 요약
+        if (summary.balance_sheet) {
+            html += '<div class="col-md-6">';
+            html += '<h5><i class="fas fa-balance-scale me-2 text-primary"></i>재무상태표 <span class="badge bg-primary ms-2">BS</span></h5>';
+            html += '<div class="table-responsive"><table class="table table-striped table-hover">';
+            html += '<thead class="table-primary"><tr><th>구분</th><th class="text-end">당기</th><th class="text-end">전기</th><th class="text-end">증감률</th></tr></thead><tbody>';
+            
+            for (const [account, values] of Object.entries(summary.balance_sheet)) {
+                const changeRate = values.previous > 0 ? ((values.current - values.previous) / values.previous * 100) : 0;
+                const rateClass = changeRate >= 0 ? 'text-success' : 'text-danger';
+                const rateIcon = changeRate >= 0 ? '▲' : '▼';
+                
+                html += `
+                    <tr>
+                        <td><strong>${account}</strong></td>
+                        <td class="text-end">${formatCurrency(values.current)}</td>
+                        <td class="text-end">${formatCurrency(values.previous)}</td>
+                        <td class="text-end ${rateClass}">${rateIcon} ${Math.abs(changeRate).toFixed(1)}%</td>
+                    </tr>
+                `;
+            }
+            
+            html += '</tbody></table></div></div>';
+        }
+        
+        // 손익계산서 요약
+        if (summary.income_statement) {
+            html += '<div class="col-md-6">';
+            html += '<h5><i class="fas fa-chart-line me-2 text-success"></i>손익계산서 <span class="badge bg-success ms-2">IS</span></h5>';
+            html += '<div class="table-responsive"><table class="table table-striped table-hover">';
+            html += '<thead class="table-success"><tr><th>구분</th><th class="text-end">당기</th><th class="text-end">전기</th><th class="text-end">증감률</th></tr></thead><tbody>';
+            
+            for (const [account, values] of Object.entries(summary.income_statement)) {
+                const changeRate = values.previous > 0 ? ((values.current - values.previous) / values.previous * 100) : 0;
+                const rateClass = changeRate >= 0 ? 'text-success' : 'text-danger';
+                const rateIcon = changeRate >= 0 ? '▲' : '▼';
+                
+                html += `
+                    <tr>
+                        <td><strong>${account}</strong></td>
+                        <td class="text-end">${formatCurrency(values.current)}</td>
+                        <td class="text-end">${formatCurrency(values.previous)}</td>
+                        <td class="text-end ${rateClass}">${rateIcon} ${Math.abs(changeRate).toFixed(1)}%</td>
+                    </tr>
+                `;
+            }
+            
+            html += '</tbody></table></div></div>';
+        }
+        
+        html += '</div>';
+        document.getElementById('summaryTable').innerHTML = html;
+    }
+    
+    // 대시보드 표시
+    function displayDashboard(data) {
+        const dashboardData = JSON.parse(data.dashboard);
+        Plotly.newPlot('multiYearDashboard', dashboardData.data, dashboardData.layout, {
+            responsive: true,
+            displayModeBar: true,
+            displaylogo: false
+        });
+    }
+    
+    // 섹션 표시/숨김 함수들
+    function hideAllSections() {
+        document.getElementById('comprehensiveAnalysis').style.display = 'none';
+        document.getElementById('dashboardSection').style.display = 'none';
+        document.getElementById('chartSection').style.display = 'none';
+        document.getElementById('detailDataSection').style.display = 'none';
+    }
+    
+    function showSection(sectionId) {
+        document.getElementById(sectionId).style.display = 'block';
+    }
+    
+    // AI 분석과 종합분석을 함께 로드하는 함수
+    function loadComprehensiveWithAI() {
+        const year = document.getElementById('analysisYear').value;
+        const reportType = document.getElementById('reportType').value;
+        
+        showLoading();
+        hideError();
+        hideAllSections();
+        
+        // 종합분석과 AI 분석을 순차적으로 로드
+        const comprehensiveUrl = `/api/comprehensive_analysis/${corpCode}?year=${year}&report_code=${reportType}`;
+        const geminiUrl = `/api/gemini_analysis/${corpCode}?year=${year}&report_code=${reportType}`;
+        
+        // 먼저 종합분석 로드
+        fetch(comprehensiveUrl)
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    showError(data.error);
+                    hideLoading();
+                    return;
+                }
+                
+                displayComprehensiveAnalysis(data, year);
+                showSection('comprehensiveAnalysis');
+                
+                // AI 분석 섹션 표시
+                document.getElementById('geminiAnalysisSection').style.display = 'block';
+                
+                // 그 다음 AI 분석 로드
+                return fetch(geminiUrl);
+            })
+            .then(response => {
+                if (response && response.ok) {
+                    return response.json();
+                }
+            })
+            .then(data => {
+                hideLoading();
+                
+                if (data && !data.error) {
+                    displayGeminiAnalysis(data);
+                } else if (data && data.error) {
+                    console.error('AI 분석 오류:', data.error);
+                }
+            })
+            .catch(error => {
+                hideLoading();
+                console.error('AI 분석 중 오류:', error);
+            });
+    }
+    
+    // 이벤트 리스너
+    document.getElementById('loadComprehensiveBtn').addEventListener('click', loadComprehensiveAnalysis);
+    document.getElementById('loadDashboardBtn').addEventListener('click', loadDashboard);
+    document.getElementById('loadGeminiAnalysisBtn').addEventListener('click', loadComprehensiveWithAI);
+    
+    // 페이지 로드시 초기화
+    document.addEventListener('DOMContentLoaded', function() {
+        initializeYearOptions();
+        
+        // 페이지 로드 시 자동으로 최근연도 기준 종합 분석 로드
+        setTimeout(loadComprehensiveAnalysis, 1000);
+    });
+</script>
+{% endblock %}

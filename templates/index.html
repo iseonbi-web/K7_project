@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+
+{% block title %}재무제표 시각화 - 홈{% endblock %}
+
+{% block content %}
+<!-- 히어로 섹션 (상단) -->
+<div class="hero-section text-center py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <h1 class="display-4 fw-bold mb-4">
+                    <i class="fas fa-chart-line me-3"></i>
+                    재무제표 시각화
+                </h1>
+                <p class="lead mb-4">
+                    OPENDART API와 Gemini AI를 활용한<br>
+                    <strong>직관적이고 스마트한 재무제표 분석</strong>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+<!-- 기능 소개 섹션 -->
+<div class="features-section text-center py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="feature-item">
+                    <i class="fas fa-search fa-2x text-primary mb-3"></i>
+                    <h5>회사 검색</h5>
+                    <p class="text-muted">회사명으로 간편 검색</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="feature-item">
+                    <i class="fas fa-chart-pie fa-2x text-success mb-3"></i>
+                    <h5>시각화</h5>
+                    <p class="text-muted">트리맵, 차트, 대시보드</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="feature-item">
+                    <i class="fas fa-robot fa-2x text-info mb-3"></i>
+                    <h5>AI 분석</h5>
+                    <p class="text-muted">Gemini AI 재무분석</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 통계 섹션 -->
+<div class="stats-section py-5 bg-light">
+    <div class="container">
+        <div class="row text-center">
+            <div class="col-md-4">
+                <div class="stat-item">
+                    <i class="fas fa-database fa-3x text-primary mb-3"></i>
+                    <h3 id="totalCompanies">-</h3>
+                    <p class="text-muted">등록된 회사</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="stat-item">
+                    <i class="fas fa-chart-bar fa-3x text-success mb-3"></i>
+                    <h3 id="listedCompanies">-</h3>
+                    <p class="text-muted">상장회사</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="stat-item">
+                    <i class="fas fa-building fa-3x text-info mb-3"></i>
+                    <h3 id="unlistedCompanies">-</h3>
+                    <p class="text-muted">비상장회사</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 회사 검색 섹션 -->
+<div class="search-section">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="search-container">
+                    <h3 class="text-center mb-4">
+                        <i class="fas fa-building me-2"></i>
+                        회사 검색
+                    </h3>
+                    <div class="search-form">
+                        <div class="input-group mb-3">
+                            <input type="text" 
+                                   class="form-control form-control-lg" 
+                                   id="companySearch" 
+                                   placeholder="회사명을 입력하세요 (예: 삼성전자, 현대자동차)"
+                                   autocomplete="off">
+                            <button class="btn btn-primary btn-lg" type="button" id="searchBtn">
+                                <i class="fas fa-search me-2"></i>검색
+                            </button>
+                        </div>
+                        
+                        <!-- 검색 옵션 -->
+                        <div class="search-options mb-3">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="searchOption" id="allCompanies" value="all" checked>
+                                <label class="form-check-label" for="allCompanies">
+                                    모든 회사 검색
+                                </label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="searchOption" id="listedOnly" value="listed_only">
+                                <label class="form-check-label" for="listedOnly">
+                                    상장회사만
+                                </label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="searchOption" id="unlistedOnly" value="unlisted_only">
+                                <label class="form-check-label" for="unlistedOnly">
+                                    비상장회사만
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 검색 결과 -->
+                    <div id="searchResults" class="search-results" style="display: none;">
+                        <h5 class="mb-3">
+                            <i class="fas fa-list me-2"></i>
+                            검색 결과
+                        </h5>
+                        <div id="companiesList" class="companies-list">
+                            <!-- 검색 결과가 여기에 표시됩니다 -->
+                        </div>
+                    </div>
+                    
+                    <!-- 로딩 표시 -->
+                    <div id="searchLoading" class="text-center" style="display: none;">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">검색 중...</span>
+                        </div>
+                        <p class="mt-2">검색 중입니다...</p>
+                    </div>
+                    
+                    <!-- 오류 메시지 -->
+                    <div id="searchError" class="alert alert-danger" style="display: none;">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <span id="errorText"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // 검색 기능
+    const searchInput = document.getElementById('companySearch');
+    const searchBtn = document.getElementById('searchBtn');
+    const searchResults = document.getElementById('searchResults');
+    const companiesList = document.getElementById('companiesList');
+    const searchLoading = document.getElementById('searchLoading');
+    const searchError = document.getElementById('searchError');
+    const errorText = document.getElementById('errorText');
+    // 라디오 버튼 강제 활성화
+    const radioButtons = document.querySelectorAll('input[name="searchOption"]');
+    radioButtons.forEach(radio => {
+        radio.addEventListener('click', function(e) {
+            console.log('라디오 버튼 클릭:', this.value);
+            // 강제로 체크 상태 변경
+            radioButtons.forEach(r => r.checked = false);
+            this.checked = true;
+        });
+        
+        // 라벨 클릭 시에도 작동하도록
+        const label = document.querySelector(`label[for="${radio.id}"]`);
+        if (label) {
+            label.addEventListener('click', function(e) {
+                console.log('라벨 클릭:', radio.value);
+                radioButtons.forEach(r => r.checked = false);
+                radio.checked = true;
+            });
+        }
+    });
+    
+    // 검색 실행
+    function performSearch() {
+        const query = searchInput.value.trim();
+        if (!query) {
+            showError('검색어를 입력해주세요.');
+            return;
+        }
+        
+        // 검색 옵션 확인 (라디오 버튼에서 선택된 값)
+        const selectedOption = document.querySelector('input[name="searchOption"]:checked');
+        const searchOption = selectedOption ? selectedOption.value : 'all';
+        
+        showLoading();
+        hideError();
+        hideResults();
+        
+        const url = `/api/search_companies?q=${encodeURIComponent(query)}&limit=20&${searchOption}=true`;
+        
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                hideLoading();
+                
+                if (data.error) {
+                    showError(data.error);
+                    return;
+                }
+                
+                if (data.companies && data.companies.length > 0) {
+                    displayResults(data.companies);
+                    showResults();
+                } else {
+                    showError('검색 결과가 없습니다. 다른 검색어를 시도해보세요.');
+                }
+            })
+            .catch(error => {
+                hideLoading();
+                showError('검색 중 오류가 발생했습니다: ' + error.message);
+            });
+    }
+    
+    // 검색 결과 표시
+    function displayResults(companies) {
+        let html = '';
+        
+        companies.forEach(company => {
+            const badgeClass = company.is_listed ? 'badge-listed' : 'badge-unlisted';
+            const badgeText = company.is_listed ? '상장회사' : '비상장회사';
+            
+            html += `
+                <div class="company-item card mb-3">
+                    <div class="card-body">
+                        <div class="row align-items-center">
+                            <div class="col-md-8">
+                                <h5 class="card-title mb-2">
+                                    <i class="fas fa-building me-2"></i>
+                                    ${company.corp_name}
+                                </h5>
+                                <p class="card-text text-muted mb-2">
+                                    ${company.corp_eng_name || '-'}
+                                </p>
+                                <div class="company-meta">
+                                    <span class="badge ${badgeClass} me-2">${badgeText}</span>
+                                    ${company.stock_code ? `<span class="text-muted">종목코드: ${company.stock_code}</span>` : ''}
+                                </div>
+                            </div>
+                            <div class="col-md-4 text-md-end">
+                                <a href="/company/${company.corp_code}" class="btn btn-primary">
+                                    <i class="fas fa-chart-line me-2"></i>
+                                    재무제표 분석
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        
+        companiesList.innerHTML = html;
+    }
+    
+    // 통계 데이터 로드
+    function loadStats() {
+        fetch('/api/stats')
+            .then(response => response.json())
+            .then(data => {
+                if (data.total_companies !== undefined) {
+                    document.getElementById('totalCompanies').textContent = data.total_companies.toLocaleString();
+                }
+                if (data.listed_companies !== undefined) {
+                    document.getElementById('listedCompanies').textContent = data.listed_companies.toLocaleString();
+                }
+                if (data.unlisted_companies !== undefined) {
+                    document.getElementById('unlistedCompanies').textContent = data.unlisted_companies.toLocaleString();
+                }
+            })
+            .catch(error => {
+                console.error('통계 로드 오류:', error);
+            });
+    }
+    
+    // UI 상태 관리
+    function showLoading() {
+        searchLoading.style.display = 'block';
+    }
+    
+    function hideLoading() {
+        searchLoading.style.display = 'none';
+    }
+    
+    function showResults() {
+        searchResults.style.display = 'block';
+    }
+    
+    function hideResults() {
+        searchResults.style.display = 'none';
+    }
+    
+    function showError(message) {
+        errorText.textContent = message;
+        searchError.style.display = 'block';
+    }
+    
+    function hideError() {
+        searchError.style.display = 'none';
+    }
+    
+    // 이벤트 리스너
+    searchBtn.addEventListener('click', performSearch);
+    searchInput.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            performSearch();
+        }
+    });
+    
+    // 페이지 로드시 통계 로드
+    document.addEventListener('DOMContentLoaded', function() {
+        loadStats();
+    });
+</script>
+{% endblock %}
